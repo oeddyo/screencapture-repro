@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "expo": "~54.0.33",
+    "expo-media-library": "~18.2.1",
+    "expo-screen-capture": "~8.0.9",
     "expo-status-bar": "~3.0.9",
     "react": "19.1.0",
     "react-native": "0.81.5"
