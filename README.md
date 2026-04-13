@@ -11,13 +11,42 @@ npx expo prebuild --platform android
 
 ## Verify the bug in the merged manifest
 
-After prebuild, inspect the merged manifest:
+Build the Android project to trigger manifest merging:
 
 ```bash
-grep -n "READ_MEDIA_IMAGES" android/app/src/main/AndroidManifest.xml
+cd android && ./gradlew :app:processDebugManifest && cd ..
 ```
 
-You'll see `maxSdkVersion="33"` applied — this means the permission is absent on API 34+.
+Then inspect the final merged manifest:
+
+```bash
+grep -A1 "READ_MEDIA_IMAGES" android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+```
+
+Output:
+
+```
+        android:name="android.permission.READ_MEDIA_IMAGES"
+        android:maxSdkVersion="33"
+```
+
+The `maxSdkVersion="33"` is injected by `expo-screen-capture`. You can confirm with the manifest merger blame log:
+
+```bash
+grep -A5 "READ_MEDIA_IMAGES" android/app/build/outputs/logs/manifest-merger-debug-report.txt
+```
+
+Output:
+
+```
+uses-permission#android.permission.READ_MEDIA_IMAGES
+ADDED from .../android/app/src/main/AndroidManifest.xml:6:3-73
+MERGED from [host.exp.exponent:expo.modules.screencapture:8.0.9] ...
+	android:maxSdkVersion
+		ADDED from [host.exp.exponent:expo.modules.screencapture:8.0.9] ...
+```
+
+The app manifest declares `READ_MEDIA_IMAGES` without a cap, but the merger adds `maxSdkVersion="33"` from the screen-capture library.
 
 ## Run on Android 14+ device/emulator
 
@@ -42,4 +71,19 @@ After granting permission, photo access should work on all Android versions.
     android:minSdkVersion="33" android:maxSdkVersion="33"/>
 ```
 
-The Android manifest merger applies the most restrictive `maxSdkVersion` when multiple libraries declare the same permission. This caps `READ_MEDIA_IMAGES` at API 33 for the entire app, breaking `expo-media-library` on API 34+.
+The Android manifest merger injects the `maxSdkVersion` attribute into the final merged manifest even though the app-level manifest has no such cap. This removes `READ_MEDIA_IMAGES` from the app on API 34+, breaking `expo-media-library`.
+
+## Workaround
+
+Add to your app-level `AndroidManifest.xml`:
+
+```xml
+<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"
+    tools:remove="android:maxSdkVersion"/>
+```
+
+## Environment
+
+- `expo-screen-capture`: 8.0.9
+- `expo-media-library`: 18.2.1
+- Expo SDK: 54
